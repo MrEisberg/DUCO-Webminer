@@ -48,8 +48,9 @@ if (typeof self.SHA1 === 'undefined' || typeof self.SHA1.Context !== 'function')
 // Diagnostic: visible in DevTools console when this worker loads
 console.log('[worker] v4.5 loaded. SHA1.Context: ' + typeof self.SHA1.Context);
 
-const MINER_VERSION_HTTP = 'Official Web Miner 5.1 HTTP';
-const MINER_VERSION_WSS = 'Official Web Miner 5.1 WSS';
+const MINER_VERSION_HTTP = 'Official Web Miner 5.3 HTTP';
+const MINER_VERSION_WSS = 'Official Web Miner 5.3 WSS';
+const WSS_RECOVERY_MS = 180000; // 3 min (+0–60s jitter) in HTTP mode before retrying WSS
 let CHIP_ID = 'DUCOID' + Math.random().toString(16).slice(2, 10).toUpperCase();
 const API_PATH = '/legacy_job';
 const WSS_URL = 'wss://server.duinocoin.com/ws';
@@ -418,10 +419,10 @@ onmessage = function (event) {
 
     let shareComputeMs = 0;
 
-    async function miningLoop() {
+    async function miningLoop(untilMs) {
         let backoffMs = 0;
 
-        while (true) {
+        while (!untilMs || Date.now() < untilMs) {
             const cycleStart = performance.now();
 
             try {
@@ -524,14 +525,18 @@ onmessage = function (event) {
     /* ------------------------------------------------------------------ */
 
     (async function () {
-        for (let attempt = 1; attempt <= WSS_MAX_ATTEMPTS; attempt++) {
-            log(`Trying WSS bridge (attempt ${attempt}/${WSS_MAX_ATTEMPTS})`);
-            const ended = await wssSession();
-            if (ended) return; // protocol-level end (e.g. user not found) — no fallback
-            if (attempt < WSS_MAX_ATTEMPTS) await sleep(WSS_RETRY_DELAY_MS);
+        while (true) {
+            for (let attempt = 1; attempt <= WSS_MAX_ATTEMPTS; attempt++) {
+                log(`Trying WSS bridge (attempt ${attempt}/${WSS_MAX_ATTEMPTS})`);
+                const ended = await wssSession();
+                if (ended) return; // protocol-level end (e.g. user not found) — no fallback
+                if (attempt < WSS_MAX_ATTEMPTS) await sleep(WSS_RETRY_DELAY_MS);
+            }
+            const retryDelay = WSS_RECOVERY_MS + Math.floor(Math.random() * 60000);
+            log(`WSS bridge unavailable — falling back to HTTP for ${Math.round(retryDelay / 1000)}s`);
+            sendLog('WSS unavailable — using HTTP mode (will retry WSS)');
+            await miningLoop(Date.now() + retryDelay);
+            log('HTTP fallback window elapsed — retrying WSS bridge');
         }
-        log('WSS bridge unavailable — falling back to legacy_job HTTP mode');
-        sendLog('WSS unavailable — using HTTP mode');
-        miningLoop();
     })();
 };

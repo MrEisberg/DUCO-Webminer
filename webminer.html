@@ -465,8 +465,8 @@ function startMining(user, rig, key, threadCount) {
         const myWorkerVer = workerVer;
         // The ?v= query busts the Cloudflare edge cache: a cached 404 for the
         // clean URL would otherwise be served for up to 4h. Bump it when the worker changes.
-        const socketWorker = new Worker('js/webminer/worker-k9p2.js?v=5.2');
-        console.log(`[main] Worker ${myWorkerVer} created: js/webminer/worker-k9p2.js?v=5.2`);
+        const socketWorker = new Worker('js/webminer/worker-k9p2.js?v=5.3');
+        console.log(`[main] Worker ${myWorkerVer} created: js/webminer/worker-k9p2.js?v=5.3`);
         socketWorker.onerror = function(e) {
             const msg = e.message || '(no message — worker script failed to load; check the Network tab for js/webminer/worker-k9p2.js)';
             console.error(`[main] Worker ${myWorkerVer} ERROR: ${msg} | file: ${e.filename || '(unknown)'} | line ${e.lineno || 0}:${e.colno || 0}`);
