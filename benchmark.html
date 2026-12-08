@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Duino-Coin Web Miner — Benchmark</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; background: #f5f5f5; color: #333; }
+        h1 { color: #EE5A24; }
+        .card { background: #fff; border-radius: 8px; padding: 20px; margin: 16px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .result { font-size: 2em; font-weight: bold; color: #EE5A24; }
+        .detail { color: #666; margin-top: 8px; }
+        button { background: #EE5A24; color: #fff; border: none; padding: 12px 24px; border-radius: 6px; font-size: 16px; cursor: pointer; }
+        button:hover { background: #d94e1a; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+        th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #eee; }
+        th { color: #888; font-weight: 500; }
+        .bar { height: 8px; background: #EE5A24; border-radius: 4px; margin-top: 4px; }
+        .bar-bg { height: 8px; background: #eee; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <h1>Duino-Coin Web Miner — SHA1 Benchmark</h1>
+
+    <div class="card">
+        <p>Tests the optimized SHA1 implementation (<code>js/webminer/sha1.js</code>) in a Web Worker, using the same mining pattern as the actual miner (constant prefix + varying nonce).</p>
+        <p>CPU cores detected: <strong id="cores">?</strong></p>
+        <button id="runBtn" onclick="runBenchmark()">Run Benchmark</button>
+    </div>
+
+    <div class="card" id="results" style="display:none">
+        <h2>Results</h2>
+        <table>
+            <tr><th>Threads</th><th>Per-thread (H/s)</th><th>Total (H/s)</th><th>Total (MH/s)</th><th>vs 2.6 MH/s baseline</th></tr>
+            <tbody id="resultsBody"></tbody>
+        </table>
+    </div>
+
+    <div class="card" id="progress" style="display:none">
+        <h2>Running...</h2>
+        <p id="progressText">Testing 1 thread...</p>
+        <div class="bar-bg"><div class="bar" id="progressBar" style="width:0%"></div></div>
+    </div>
+
+    <script>
+    document.getElementById('cores').textContent = navigator.hardwareConcurrency || '?';
+
+    function runBenchmark() {
+        document.getElementById('runBtn').disabled = true;
+        document.getElementById('results').style.display = 'none';
+        document.getElementById('progress').style.display = 'block';
+        document.getElementById('resultsBody').innerHTML = '';
+
+        const threadCounts = [1, 2, 4, 8];
+        const maxThreads = Math.min(navigator.hardwareConcurrency || 8, 8);
+        const tests = threadCounts.filter(t => t <= maxThreads);
+        let currentTest = 0;
+
+        function runNext() {
+            if (currentTest >= tests.length) {
+                document.getElementById('progress').style.display = 'none';
+                document.getElementById('results').style.display = 'block';
+                document.getElementById('runBtn').disabled = false;
+                return;
+            }
+
+            const numThreads = tests[currentTest];
+            const progress = ((currentTest + 1) / tests.length * 100).toFixed(0);
+            document.getElementById('progressText').textContent = `Testing ${numThreads} thread${numThreads > 1 ? 's' : ''}...`;
+            document.getElementById('progressBar').style.width = progress + '%';
+
+            // Spawn workers
+            const workers = [];
+            const results = new Array(numThreads).fill(0);
+            let completed = 0;
+
+            for (let i = 0; i < numThreads; i++) {
+                const w = new Worker('js/webminer/benchmark-worker.js');
+                w.onmessage = function(e) {
+                    results[e.data.workerId] = e.data.hashrate;
+                    completed++;
+                    if (completed === numThreads) {
+                        workers.forEach(w => w.terminate());
+                        const total = results.reduce((a, b) => a + b, 0);
+                        addResultRow(numThreads, results[0], total);
+                        currentTest++;
+                        setTimeout(runNext, 100);
+                    }
+                };
+                w.postMessage({ workerId: i });
+                workers.push(w);
+            }
+        }
+
+        function addResultRow(threads, perThread, total) {
+            const row = document.createElement('tr');
+            const speedup = (total / 2600000).toFixed(1);
+            const barWidth = Math.min(speedup / 20 * 100, 100);
+            row.innerHTML = `
+                <td>${threads}</td>
+                <td>${Math.round(perThread).toLocaleString()}</td>
+                <td>${Math.round(total).toLocaleString()}</td>
+                <td class="result">${(total / 1e6).toFixed(2)}</td>
+                <td>
+                    ${speedup}x
+                    <div class="bar-bg"><div class="bar" style="width:${barWidth}%"></div></div>
+                </td>
+            `;
+            document.getElementById('resultsBody').appendChild(row);
+        }
+
+        runNext();
+    }
+    </script>
+</body>
+</html>
