@@ -219,6 +219,10 @@ onmessage = function (event) {
         postMessage(`UpdateLog,,${Math.round(lastRtt * 10)},0`);
     }
 
+    function reportStatus(transport) {
+        postMessage(`UpdateStatus,${transport},${sha1.engine || 'js'}`);
+    }
+
     // NOTE: UpdateLog message text must not contain commas — the main page
     // splits the message on them.
     function sendLog(text) {
@@ -330,6 +334,7 @@ onmessage = function (event) {
 
             ws.onopen = function () {
                 clearTimeout(openTimeout);
+                reportStatus('WSS');
                 log(`Connected to pool via WSS bridge (${sha1.engine || 'js'})`);
                 sendLog(`Connected via WSS bridge (${sha1.engine || 'js'})`);
             };
@@ -446,6 +451,7 @@ onmessage = function (event) {
 
     async function miningLoop(untilMs) {
         let backoffMs = 0;
+        reportStatus('HTTP');
 
         while (!untilMs || Date.now() < untilMs) {
             const cycleStart = performance.now();

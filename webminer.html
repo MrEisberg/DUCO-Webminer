@@ -213,6 +213,7 @@
                                             <span id="shares">0/0</span>
                                             (<span class="has-text-success-dark" id="sharesperc">100%</span>)<br>
                                             Node: <span class="has-text-danger-dark" id="node">not connected</span><br>
+                                            Engine: <span class="has-text-info" id="engine">&mdash;</span><br>
                                             Latency: <span class="has-text-success-dark" id="ping">0ms</span>
                                         </div>
                                     </div>
@@ -456,17 +457,22 @@ function startMining(user, rig, key, threadCount) {
     }
 
     const nodeEl = document.getElementById('node');
-    nodeEl.classList.remove('has-text-danger-dark');
-    nodeEl.textContent = 'master2 (HTTP)';
-    nodeEl.classList.add('has-text-success-dark');
+    nodeEl.classList.remove('has-text-danger-dark', 'has-text-success-dark', 'has-text-warning-dark');
+    nodeEl.textContent = 'connecting...';
+    nodeEl.classList.add('has-text-info');
+
+    const engineEl = document.getElementById('engine');
+    engineEl.classList.remove('has-text-success-dark', 'has-text-warning-dark', 'has-text-info');
+    engineEl.textContent = '—';
+    engineEl.classList.add('has-text-info');
 
     // Spawn one Web Worker per thread
     for (let workersAmount = 0; workersAmount < threadCount; workersAmount++) {
         const myWorkerVer = workerVer;
         // The ?v= query busts the Cloudflare edge cache: a cached 404 for the
         // clean URL would otherwise be served for up to 4h. Bump it when the worker changes.
-        const socketWorker = new Worker('js/webminer/worker-k9p2.js?v=5.4');
-        console.log(`[main] Worker ${myWorkerVer} created: js/webminer/worker-k9p2.js?v=5.4`);
+        const socketWorker = new Worker('js/webminer/worker-k9p2.js?v=5.4.1');
+        console.log(`[main] Worker ${myWorkerVer} created: js/webminer/worker-k9p2.js?v=5.4.1`);
         socketWorker.onerror = function(e) {
             const msg = e.message || '(no message — worker script failed to load; check the Network tab for js/webminer/worker-k9p2.js)';
             console.error(`[main] Worker ${myWorkerVer} ERROR: ${msg} | file: ${e.filename || '(unknown)'} | line ${e.lineno || 0}:${e.colno || 0}`);
@@ -503,6 +509,32 @@ function startMining(user, rig, key, threadCount) {
 
                 document.getElementById('CPU' + data[3] + '-hashrate').innerHTML = formatThreadHashrate(data[2]);
                 sessionGauges[data[3]].set(data[2]);
+
+            } else if (type === 'UpdateStatus') {
+                const transport = data[1];
+                const engine = data[2];
+                const nEl = document.getElementById('node');
+                nEl.classList.remove('has-text-danger-dark', 'has-text-success-dark', 'has-text-warning-dark', 'has-text-info');
+                if (transport === 'WSS') {
+                    nEl.textContent = 'WSS bridge';
+                    nEl.classList.add('has-text-success-dark');
+                } else {
+                    nEl.textContent = 'HTTP fallback';
+                    nEl.classList.add('has-text-warning-dark');
+                }
+
+                const eEl = document.getElementById('engine');
+                eEl.classList.remove('has-text-success-dark', 'has-text-warning-dark', 'has-text-info');
+                if (engine === 'wasm-simd') {
+                    eEl.textContent = 'WASM SIMD128';
+                    eEl.classList.add('has-text-success-dark');
+                } else if (engine === 'wasm-scalar') {
+                    eEl.textContent = 'WASM (scalar)';
+                    eEl.classList.add('has-text-info');
+                } else {
+                    eEl.textContent = 'JavaScript';
+                    eEl.classList.add('has-text-warning-dark');
+                }
 
             } else if (type === 'GoodShare') {
                 totalShares++;
@@ -544,8 +576,12 @@ function stopMining(reason) {
     hashrate_text.innerHTML = '0';
     const nodeEl = document.getElementById('node');
     nodeEl.textContent = 'not connected';
+    nodeEl.classList.remove('has-text-success-dark', 'has-text-warning-dark', 'has-text-info');
     nodeEl.classList.add('has-text-danger-dark');
-    nodeEl.classList.remove('has-text-success-dark');
+    const engineEl = document.getElementById('engine');
+    engineEl.textContent = '—';
+    engineEl.classList.remove('has-text-success-dark', 'has-text-warning-dark');
+    engineEl.classList.add('has-text-info');
     document.getElementById('ping').innerHTML = '0ms';
     document.getElementById('shares').innerHTML = '0/0';
     document.getElementById('sharesperc').innerHTML = '100%';
