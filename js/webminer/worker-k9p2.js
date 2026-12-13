@@ -203,13 +203,17 @@ onmessage = function (event) {
     }
 
     function rollingHashrate() {
-        if (totalMiningMs < 1) return 0;
-        return totalHashes / (totalMiningMs / 1000);
+        if (totalHashes === 0) return 0;
+        // Browsers quantize performance.now() (0.1–1ms), so tiny diff-5
+        // shares solved in ~0.015ms on WASM SIMD can leave totalMiningMs < 1ms.
+        // Never submit 0.00 H/s — the node rejects hashrate <= 0 as "Invalid data".
+        const effectiveMs = Math.max(totalMiningMs, 0.1);
+        return totalHashes / (effectiveMs / 1000);
     }
 
     function reportHashrate(extraMs) {
-        const computeMs = totalMiningMs + (extraMs || 0);
-        if (computeMs < 1) return;
+        if (totalHashes === 0) return;
+        const computeMs = Math.max(totalMiningMs + (extraMs || 0), 0.1);
         const h = totalHashes / (computeMs / 1000);
         postMessage(`UpdateHashrate,${(computeMs / 1000).toFixed(3)},${h.toFixed(2)},${workerVer}`);
     }
