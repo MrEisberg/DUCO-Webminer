@@ -1,5 +1,5 @@
 /**
- * Optimized Duino-Coin web miner worker (v4.5) — WSS-first, HTTP fallback.
+ * Optimized Duino-Coin web miner worker (v5.4) — WSS-first, HTTP fallback.
  *
  * Transport priority:
  *   1. WSS bridge: wss://server.duinocoin.com/ws → Caddy → bridge → pool.
@@ -30,7 +30,7 @@
 // importScripts shares this worker's global lexical scope, so this file must not
 // declare a top-level SHA1 — it would collide with the const SHA1 in sha1-qx7m.js.
 try {
-    importScripts('sha1-qx7m.js');
+    importScripts('sha1-qx7m.js?v=5.4');
 } catch(e) {
     const msg = 'sha1-qx7m.js failed to load — upload js/webminer/sha1-qx7m.js to the server (' + e.message + ')';
     console.error('[worker] CRITICAL: ' + msg);
@@ -46,10 +46,10 @@ if (typeof self.SHA1 === 'undefined' || typeof self.SHA1.Context !== 'function')
 }
 
 // Diagnostic: visible in DevTools console when this worker loads
-console.log('[worker] v4.5 loaded. SHA1.Context: ' + typeof self.SHA1.Context);
+console.log('[worker] v5.4 loaded. SHA1.Context: ' + typeof self.SHA1.Context);
 
-const MINER_VERSION_HTTP = 'Official Web Miner 5.3 HTTP';
-const MINER_VERSION_WSS = 'Official Web Miner 5.3 WSS';
+const MINER_VERSION_HTTP = 'Official Web Miner 5.4 HTTP';
+const MINER_VERSION_WSS = 'Official Web Miner 5.4 WSS';
 const WSS_RECOVERY_MS = 180000; // 3 min (+0–60s jitter) in HTTP mode before retrying WSS
 let CHIP_ID = 'DUCOID' + Math.random().toString(16).slice(2, 10).toUpperCase();
 const API_PATH = '/legacy_job';
@@ -176,6 +176,7 @@ onmessage = function (event) {
     const threadCount = Math.max(1, parseInt(parts[6], 10) || 1);
 
     const sha1 = new self.SHA1.Context();
+    const MINE_BATCH = 262144;
     const ua = encodeURIComponent(navigator.userAgent);
     const userEnc = encodeURIComponent(username);
     const keyEnc = encodeURIComponent(miner_key);
@@ -236,13 +237,38 @@ onmessage = function (event) {
     function mineShare(prefix, expectedHex, difficulty) {
         const prefixBytes = stringToBytes(prefix);
         prefixLen = prefixBytes.length;
-        if (msgBuf.length < prefixLen + 12) msgBuf = new Uint8Array(prefixLen + 12);
-        msgBuf.set(prefixBytes, 0);
         const expectedH = hexToHashWords(expectedHex);
 
         const mineStart = performance.now();
         let lastReport = mineStart;
         const maxResult = difficulty * 100;
+
+        if (prefixLen === 40 && typeof sha1.prepareJob === 'function') {
+            sha1.prepareJob(prefixBytes, expectedH);
+            let result = 0;
+            while (result < maxResult) {
+                const batch = Math.min(MINE_BATCH, maxResult - result);
+                const found = sha1.mineRange(result, batch);
+                if (found >= 0) {
+                    totalHashes += (found - result) + 1;
+                    return { nonce: found, computeMs: performance.now() - mineStart };
+                }
+                totalHashes += batch;
+                result += batch;
+
+                const now = performance.now();
+                if (now - lastReport >= HASHRATE_REPORT_MS) {
+                    lastReport = now;
+                    reportHashrate(now - mineStart);
+                    reportPing();
+                }
+            }
+            return { nonce: -1, computeMs: performance.now() - mineStart };
+        }
+
+        // Legacy fallback for non-40-byte prefixes
+        if (msgBuf.length < prefixLen + 12) msgBuf = new Uint8Array(prefixLen + 12);
+        msgBuf.set(prefixBytes, 0);
 
         for (let result = 0; result < maxResult; result++) {
             const msgLen = writeDigits(msgBuf, prefixLen, result);
@@ -252,7 +278,6 @@ onmessage = function (event) {
                 return { nonce: result, computeMs: performance.now() - mineStart };
             }
 
-            // Periodic live hashrate report (every 1024 hashes / 2s)
             if ((totalHashes & 0x3FF) === 0) {
                 const now = performance.now();
                 if (now - lastReport >= HASHRATE_REPORT_MS) {
@@ -305,8 +330,8 @@ onmessage = function (event) {
 
             ws.onopen = function () {
                 clearTimeout(openTimeout);
-                log('Connected to pool via WSS bridge');
-                sendLog('Connected via WSS bridge');
+                log(`Connected to pool via WSS bridge (${sha1.engine || 'js'})`);
+                sendLog(`Connected via WSS bridge (${sha1.engine || 'js'})`);
             };
 
             ws.onmessage = function (event) {
