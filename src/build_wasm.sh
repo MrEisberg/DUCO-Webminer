@@ -16,7 +16,7 @@ const dir = process.argv[1];
 const root = process.argv[2];
 const b64Scalar = fs.readFileSync(dir + "/sha1_scalar.wasm").toString("base64");
 const b64Simd = fs.readFileSync(dir + "/sha1_simd.wasm").toString("base64");
-for (const rel of ["js/webminer/sha1.js", "js/webminer/sha1-qx7m.js"]) {
+for (const rel of ["js/webminer/sha1-qx7m.js"]) {
     const p = root + "/" + rel;
     let src = fs.readFileSync(p, "utf8");
     src = src.replace(/const WASM_SIMD_B64 = '\''[^'\'']*'\'';/, "const WASM_SIMD_B64 = '\''" + b64Simd + "'\'';");

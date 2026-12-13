@@ -3,7 +3,7 @@
  * as the actual miner (constant 40-byte prefix + varying nonce digits).
  */
 
-importScripts('sha1.js');
+importScripts('sha1-qx7m.js');
 
 onmessage = function(e) {
     const workerId = e.data.workerId;

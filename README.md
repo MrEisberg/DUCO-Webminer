@@ -16,7 +16,7 @@ Multi-threaded Web Worker browser miner (PWA) built for the **[Duino-Coin](https
 - [js/webminer/worker-k9p2.js](js/webminer/worker-k9p2.js) — Production mining Web Worker (WSS + HTTP fallback)
 - [js/webminer/sha1-qx7m.js](js/webminer/sha1-qx7m.js) — 3-tier SHA-1 engine (inlined WASM SIMD128 + Scalar WASM + JS fallback) used by `worker-k9p2.js`
 - `src/` — C sources (`sha1_simd.c`, `sha1_scalar.c`) and `build_wasm.sh` to rebuild the inlined WASM binaries
-- [benchmark.html](benchmark.html), [js/webminer/benchmark-worker.js](js/webminer/benchmark-worker.js), [js/webminer/sha1.js](js/webminer/sha1.js) — Standalone SHA-1 throughput benchmark
+- [benchmark.html](benchmark.html), [js/webminer/benchmark-worker.js](js/webminer/benchmark-worker.js) — Standalone SHA-1 throughput benchmark
 - [sw-webminer.js](sw-webminer.js) & [webminer.webmanifest](webminer.webmanifest) — PWA service worker and manifest
 - `assets/js/` — UI libraries (`lottie.min.js`, `gauge.min.js`)
 
