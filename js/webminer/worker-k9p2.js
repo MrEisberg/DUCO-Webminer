@@ -176,11 +176,14 @@ onmessage = function (event) {
     const threadCount = Math.max(1, parseInt(parts[6], 10) || 1);
 
     const sha1 = new self.SHA1.Context();
+    const ENGINE_TAG = sha1.engine === 'wasm-simd' ? 'SIMD' : (sha1.engine === 'wasm-scalar' ? 'WASM' : 'JS');
+    const MINER_SOFT_HTTP = `${MINER_VERSION_HTTP} (${ENGINE_TAG})`;
+    const MINER_SOFT_WSS = `${MINER_VERSION_WSS} (${ENGINE_TAG})`;
     const MINE_BATCH = 262144;
     const ua = encodeURIComponent(navigator.userAgent);
     const userEnc = encodeURIComponent(username);
     const keyEnc = encodeURIComponent(miner_key);
-    const softEnc = encodeURIComponent(MINER_VERSION_HTTP);
+    const softEnc = encodeURIComponent(MINER_SOFT_HTTP);
 
     // Pacing floor: each HTTP cycle costs 2 requests, and the server allows
     // 60 requests/min per IP shared by all threads. threads * 2500ms keeps
@@ -371,7 +374,7 @@ onmessage = function (event) {
                         return;
                     }
 
-                    ws.send(`${m.nonce},${rollingHashrate().toFixed(2)},${MINER_VERSION_WSS},${rigid},${CHIP_ID},${wallet_id}`);
+                    ws.send(`${m.nonce},${rollingHashrate().toFixed(2)},${MINER_SOFT_WSS},${rigid},${CHIP_ID},${wallet_id}`);
                     return; // feedback arrives as the next message
                 }
 
