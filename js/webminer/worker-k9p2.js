@@ -374,19 +374,27 @@ onmessage = function (event) {
                 // Feedback
                 if (parts[0] === 'GOOD') {
                     postMessage('GoodShare');
+                    reportHashrate(0);
+                    reportPing();
                     sendLog(`Share accepted at diff ${lastDiff} (${(rollingHashrate() / 1e6).toFixed(2)} MH/s)`);
                     requestWssJob(ws);
                     return;
                 }
                 if (parts[0] === 'BAD') {
-                    postMessage('BadShare');
-                    sendLog(`Share rejected at diff ${lastDiff}`);
+                    const reason = parts.slice(1).join(' ').trim() || 'Rejected by node';
+                    postMessage(`BadShare,${reason}`);
+                    reportHashrate(0);
+                    reportPing();
+                    sendLog(`Share rejected at diff ${lastDiff} (${reason})`);
                     requestWssJob(ws);
                     return;
                 }
                 if (parts[0] === 'ERR') {
-                    postMessage('BadShare');
-                    sendLog('Stale share');
+                    const reason = parts.slice(1).join(' ').trim() || 'Stale share';
+                    postMessage(`BadShare,${reason}`);
+                    reportHashrate(0);
+                    reportPing();
+                    sendLog(`Share rejected at diff ${lastDiff} (${reason})`);
                     requestWssJob(ws);
                     return;
                 }
@@ -519,12 +527,14 @@ onmessage = function (event) {
                 if (feedback === 'GOOD') {
                     postMessage('GoodShare');
                     sendLog(`Share accepted — nonce ${m.nonce} at diff ${difficulty} (${(rollingHashrate() / 1e6).toFixed(2)} MH/s)`);
-                } else if (feedback === 'BAD') {
-                    postMessage('BadShare');
-                    sendLog(`Share rejected — nonce ${m.nonce} at diff ${difficulty}`);
-                } else if (feedback === 'ERR') {
-                    postMessage('BadShare');
-                    sendLog(`Stale share — job already consumed at diff ${difficulty}`);
+                } else if (feedback === 'BAD' || feedback.startsWith('BAD,')) {
+                    const reason = feedback.indexOf(',') >= 0 ? feedback.slice(feedback.indexOf(',') + 1).replace(/,/g, ' ').trim() || 'Rejected by node' : 'Rejected by node';
+                    postMessage(`BadShare,${reason}`);
+                    sendLog(`Share rejected — nonce ${m.nonce} at diff ${difficulty} (${reason})`);
+                } else if (feedback === 'ERR' || feedback.startsWith('ERR,')) {
+                    const reason = feedback.indexOf(',') >= 0 ? feedback.slice(feedback.indexOf(',') + 1).replace(/,/g, ' ').trim() || 'Stale share' : 'Stale share';
+                    postMessage(`BadShare,${reason}`);
+                    sendLog(`Share rejected — nonce ${m.nonce} at diff ${difficulty} (${reason})`);
                 } else if (feedback.includes("doesn't exist")) {
                     log('User not found!');
                     postMessage('Error');

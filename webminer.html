@@ -215,6 +215,9 @@
                                             Node: <span class="has-text-danger-dark" id="node">not connected</span><br>
                                             Engine: <span class="has-text-info" id="engine">&mdash;</span><br>
                                             Latency: <span class="has-text-success-dark" id="ping">0ms</span>
+                                            <div id="reject-reasons-wrap" style="display:none; margin-top: 0.35rem; font-size: 0.9em;">
+                                                Rejected reasons: <span class="has-text-danger-dark" id="reject-reasons"></span>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -412,11 +415,26 @@ function startMining(user, rig, key, threadCount) {
     let workerVer = 0;
     let sharesCorrect = 0;
     let totalShares = 0;
+    const rejectReasons = {};
 
     const updateShares = () => {
         document.getElementById('shares').innerHTML = `${sharesCorrect}/${totalShares}`;
         document.getElementById('sharesperc').innerHTML = (sharesCorrect / totalShares * 100).toFixed(0) + '%';
     };
+
+    const updateRejectReasons = () => {
+        const entries = Object.entries(rejectReasons).sort((a, b) => b[1] - a[1]);
+        const wrap = document.getElementById('reject-reasons-wrap');
+        const el = document.getElementById('reject-reasons');
+        if (entries.length === 0) {
+            wrap.style.display = 'none';
+            el.textContent = '';
+            return;
+        }
+        wrap.style.display = 'block';
+        el.textContent = entries.map(([reason, count]) => `${reason} (${count})`).join(' · ');
+    };
+    updateRejectReasons();
 
     elapsedSeconds = 0;
     chronometerTimer = setInterval(() => {
@@ -471,8 +489,8 @@ function startMining(user, rig, key, threadCount) {
         const myWorkerVer = workerVer;
         // The ?v= query busts the Cloudflare edge cache: a cached 404 for the
         // clean URL would otherwise be served for up to 4h. Bump it when the worker changes.
-        const socketWorker = new Worker('js/webminer/worker-k9p2.js?v=5.4.1');
-        console.log(`[main] Worker ${myWorkerVer} created: js/webminer/worker-k9p2.js?v=5.4.1`);
+        const socketWorker = new Worker('js/webminer/worker-k9p2.js?v=5.4.2');
+        console.log(`[main] Worker ${myWorkerVer} created: js/webminer/worker-k9p2.js?v=5.4.2`);
         socketWorker.onerror = function(e) {
             const msg = e.message || '(no message — worker script failed to load; check the Network tab for js/webminer/worker-k9p2.js)';
             console.error(`[main] Worker ${myWorkerVer} ERROR: ${msg} | file: ${e.filename || '(unknown)'} | line ${e.lineno || 0}:${e.colno || 0}`);
@@ -544,6 +562,9 @@ function startMining(user, rig, key, threadCount) {
             } else if (type === 'BadShare') {
                 totalShares++;
                 updateShares();
+                const reason = data.slice(1).join(',').trim() || 'Unknown';
+                rejectReasons[reason] = (rejectReasons[reason] || 0) + 1;
+                updateRejectReasons();
 
             } else if (type === 'Error') {
                 stopMining('incorrect username');
@@ -585,6 +606,8 @@ function stopMining(reason) {
     document.getElementById('ping').innerHTML = '0ms';
     document.getElementById('shares').innerHTML = '0/0';
     document.getElementById('sharesperc').innerHTML = '100%';
+    document.getElementById('reject-reasons-wrap').style.display = 'none';
+    document.getElementById('reject-reasons').textContent = '';
     document.getElementById('stats-per-cpu').innerHTML = `
         <section class="hero is-medium">
             <div class="hero-body has-text-centered">
